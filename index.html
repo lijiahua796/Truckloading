@@ -1,0 +1,1583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>货车装载量计算</title>
+		<script src="https://cdn.tailwindcss.com"></script>
+		<link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+
+		<!-- 配置Tailwind自定义颜色和字体 -->
+		<script>
+			tailwind.config = {
+				theme: {
+					extend: {
+						colors: {
+							primary: '#3B82F6',
+							secondary: '#10B981',
+							accent: '#F59E0B',
+							neutral: '#64748B',
+							dark: '#1E293B',
+							truck: '#94A3B8',
+							cargo: '#3B82F6',
+							cargo2: '#8B5CF6',
+							cargo3: '#10B981'
+						},
+						fontFamily: {
+							sans: ['Inter', 'system-ui', 'sans-serif'],
+						},
+					}
+				}
+			}
+		</script>
+
+		<style type="text/tailwindcss">
+			@layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .card-shadow {
+                box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.02);
+            }
+            .input-focus {
+                @apply focus:ring-2 focus:ring-primary/50 focus:border-primary focus:outline-none;
+            }
+            .btn-hover {
+                @apply hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300;
+            }
+            .fade-in {
+                animation: fadeIn 0.5s ease-in-out;
+            }
+            @keyframes fadeIn {
+                from { opacity: 0; transform: translateY(10px); }
+                to { opacity: 1; transform: translateY(0); }
+            }
+            .input-lg-number {
+                font-size: 1rem;
+                padding: 0.6rem 0.75rem;
+            }
+            .drawing-container {
+                position: relative;
+                border: 1px solid #e2e8f0;
+                background-color: #f8fafc;
+                overflow: hidden;
+            }
+            .dimension-line {
+                stroke: #64748B;
+                stroke-width: 1;
+            }
+            .dimension-extension {
+                stroke: #64748B;
+                stroke-width: 1;
+                stroke-dasharray: 3,3;
+            }
+            .dimension-arrow {
+                fill: #64748B;
+            }
+            .dimension-text {
+                font-size: 11px;
+                fill: #1E293B;
+                text-anchor: middle;
+            }
+            .truck-rect {
+                fill: rgba(148, 163, 184, 0.2);
+                stroke: #94A3B8;
+                stroke-width: 1.5;
+            }
+            .cargo-rect {
+                stroke-width: 1.5;
+            }
+            .view-label {
+                font-size: 13px;
+                font-weight: 500;
+                fill: #3B82F6;
+                text-anchor: middle;
+            }
+            .cargo-label {
+                font-size: 10px;
+                fill: #1E293B;
+                text-anchor: middle;
+                font-weight: 500;
+            }
+        }
+    </style>
+	</head>
+	<body class="bg-gray-50 font-sans text-dark min-h-screen flex flex-col">
+		<!-- 页面头部 -->
+		<header class="bg-gradient-to-r from-primary to-blue-700 text-white shadow-md">
+			<div class="container mx-auto px-4 py-6 md:py-8">
+				<div class="flex flex-col md:flex-row items-center justify-between">
+					<div class="flex items-center mb-4 md:mb-0">
+						<i class="fa fa-truck text-3xl mr-3"></i>
+						<h1 class="text-2xl md:text-3xl font-bold">货车装载量计算器</h1>
+					</div>
+
+				</div>
+			</div>
+		</header>
+
+		<!-- 主要内容区 -->
+		<main class="flex-grow container mx-auto px-4 py-8">
+			<div class="max-w-6xl mx-auto">
+				<!-- 介绍卡片 -->
+				<div class="bg-white rounded-xl p-6 mb-8 card-shadow">
+					<h2 class="text-xl font-semibold mb-3 flex items-center">
+						<i class="fa fa-info-circle text-primary mr-2"></i>使用说明
+					</h2>
+					<p class="text-neutral mb-4">
+						本工具可根据多种货物的尺寸、重量和数量，从预设货车中匹配最合适的车型，系统会自动为货车预留空间：长度和宽度各预留5cm，高度预留15cm。
+					</p>
+					<p class="text-neutral text-sm"><i class="fa fa-exclamation-circle text-accent mr-1"></i>
+						尺寸单位：厘米(cm)，重量单位：千克(KG)</p>
+				</div>
+
+				<div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+					<!-- 货物信息输入区域 -->
+					<div class="lg:col-span-2">
+						<div class="bg-white rounded-xl p-6 card-shadow h-full">
+							<div class="flex items-center justify-between mb-6">
+								<div class="flex items-center">
+									<div
+										class="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center mr-3">
+										<i class="fa fa-cubes text-secondary"></i>
+									</div>
+									<h2 class="text-xl font-semibold">货物信息</h2>
+								</div>
+								<button id="add-cargo-btn"
+									class="bg-secondary/10 text-secondary px-4 py-2 rounded-lg text-sm font-medium flex items-center btn-hover">
+									<i class="fa fa-plus mr-1"></i> 添加货物
+								</button>
+							</div>
+
+							<div id="cargo-items-container">
+								<!-- 货物条目将动态添加到这里 -->
+								<div class="cargo-item grid grid-cols-12 gap-4 mb-4 pb-4 border-b border-gray-100">
+									<div class="col-span-12 md:col-span-2">
+										<label class="block text-sm font-medium text-neutral mb-1">货物长度 (cm)</label>
+										<div class="relative">
+											<input type="number"
+												class="cargo-length w-full px-3 py-2 border border-gray-300 rounded-lg input-focus input-lg-number"
+												placeholder="长度" min="0" step="0.1">
+										</div>
+									</div>
+									<div class="col-span-12 md:col-span-2">
+										<label class="block text-sm font-medium text-neutral mb-1">货物宽度 (cm)</label>
+										<div class="relative">
+											<input type="number"
+												class="cargo-width w-full px-3 py-2 border border-gray-300 rounded-lg input-focus input-lg-number"
+												placeholder="宽度" min="0" step="0.1">
+										</div>
+									</div>
+									<div class="col-span-12 md:col-span-2">
+										<label class="block text-sm font-medium text-neutral mb-1">货物高度 (cm)</label>
+										<div class="relative">
+											<input type="number"
+												class="cargo-height w-full px-3 py-2 border border-gray-300 rounded-lg input-focus input-lg-number"
+												placeholder="高度" min="0" step="0.1">
+										</div>
+									</div>
+									<div class="col-span-12 md:col-span-2">
+										<label class="block text-sm font-medium text-neutral mb-1">单重 (KG)</label>
+										<div class="relative">
+											<input type="number"
+												class="cargo-weight w-full px-3 py-2 border border-gray-300 rounded-lg input-focus input-lg-number"
+												placeholder="重量" min="0" step="0.1">
+										</div>
+									</div>
+									<div class="col-span-12 md:col-span-2">
+										<label class="block text-sm font-medium text-neutral mb-1">数量</label>
+										<div class="relative">
+											<input type="number"
+												class="cargo-quantity w-full px-3 py-2 border border-gray-300 rounded-lg input-focus input-lg-number"
+												placeholder="数量" min="1" value="1">
+										</div>
+									</div>
+									<div class="col-span-12 md:col-span-2 flex items-end">
+										<button type="button"
+											class="remove-cargo-btn text-red-500 hover:text-red-700 p-2 opacity-50 hover:opacity-100">
+											<i class="fa fa-trash"></i>
+										</button>
+									</div>
+								</div>
+							</div>
+
+							<!-- 常用货物尺寸快捷添加 -->
+							<div class="mt-6">
+								<h3 class="text-sm font-medium text-neutral mb-3">常用货物尺寸（点击添加）</h3>
+								<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 gap-2">
+									<button
+										class="common-cargo-btn bg-gray-100 hover:bg-gray-200 text-sm p-2 rounded text-left transition-colors"
+										data-dimensions="166,149,250,0">166×149×250</button>
+									<button
+										class="common-cargo-btn bg-gray-100 hover:bg-gray-200 text-sm p-2 rounded text-left transition-colors"
+										data-dimensions="240,175,205,0">240×175×205</button>
+									<button
+										class="common-cargo-btn bg-gray-100 hover:bg-gray-200 text-sm p-2 rounded text-left transition-colors"
+										data-dimensions="203,97,181,0">203×97×181</button>
+									<button
+										class="common-cargo-btn bg-gray-100 hover:bg-gray-200 text-sm p-2 rounded text-left transition-colors"
+										data-dimensions="158,127,185,0">158×127×185</button>
+									<button
+										class="common-cargo-btn bg-gray-100 hover:bg-gray-200 text-sm p-2 rounded text-left transition-colors"
+										data-dimensions="208,97,255,0">208×97×255</button>
+									<button
+										class="common-cargo-btn bg-gray-100 hover:bg-gray-200 text-sm p-2 rounded text-left transition-colors"
+										data-dimensions="188,103,255,0">188×103×255</button>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<!-- 操作和结果区域 -->
+					<div class="lg:col-span-1">
+						<div class="bg-white rounded-xl p-6 card-shadow sticky top-4">
+							<h2 class="text-xl font-semibold mb-6 flex items-center">
+								<i class="fa fa-calculator text-primary mr-2"></i>操作与结果
+							</h2>
+
+							<!-- 操作按钮 -->
+							<div class="flex flex-col gap-4 mb-8">
+								<button id="calculate-btn"
+									class="bg-primary text-white px-6 py-3 rounded-lg font-medium flex items-center justify-center btn-hover">
+									<i class="fa fa-search mr-2"></i>匹配最合适车型
+								</button>
+								<button id="reset-btn"
+									class="bg-neutral text-white px-6 py-3 rounded-lg font-medium flex items-center justify-center btn-hover">
+									<i class="fa fa-refresh mr-2"></i>重置所有输入
+								</button>
+							</div>
+
+							<!-- 结果显示区域 -->
+							<div id="result-container" class="hidden fade-in">
+								<h3 class="text-lg font-semibold mb-4 pb-2 border-b border-gray-100">推荐车型</h3>
+
+								<div id="best-truck" class="p-4 bg-green-50 rounded-lg border border-green-100 mb-4">
+									<h4 class="text-sm font-medium text-secondary mb-2">最佳匹配车型</h4>
+									<p id="best-truck-desc" class="font-medium"></p>
+									<p id="best-truck-weight" class="text-sm text-neutral mt-1"></p>
+									<p id="best-truck-space" class="text-sm text-neutral mt-1"></p>
+								</div>
+
+								<!-- 货物摆放详情 -->
+								<div id="placement-details" class="mt-6 text-sm">
+									<h4 class="font-medium text-neutral mb-2"></h4>
+									<ul class="space-y-2 max-h-40 overflow-y-auto" id="placement-list">
+
+									</ul>
+								</div>
+
+								<div id="other-trucks" class="mt-6">
+									<h4 class="text-sm font-medium text-neutral mb-3">其他可用车型</h4>
+									<ul id="other-trucks-list" class="text-sm space-y-2 max-h-40 overflow-y-auto">
+										<!-- 其他可用车型将动态添加 -->
+									</ul>
+								</div>
+							</div>
+
+							<!-- 错误提示 -->
+							<div id="error-message"
+								class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg hidden">
+								<div class="flex items-start">
+									<i class="fa fa-exclamation-circle mt-0.5 mr-3 text-red-500"></i>
+									<p id="error-text"></p>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<!-- 可用货车尺寸列表 -->
+				<div class="bg-white rounded-xl p-6 card-shadow mb-8">
+					<h2 class="text-xl font-semibold mb-4 flex items-center">
+						<i class="fa fa-truck text-primary mr-2"></i>可用货车尺寸与载重列表
+					</h2>
+					<div class="overflow-x-auto">
+						<table class="min-w-full divide-y divide-gray-200">
+							<thead>
+								<tr>
+									<th
+										class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-neutral uppercase tracking-wider">
+										长度 (cm)</th>
+									<th
+										class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-neutral uppercase tracking-wider">
+										宽度 (cm)</th>
+									<th
+										class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-neutral uppercase tracking-wider">
+										高度 (cm)</th>
+									<th
+										class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-neutral uppercase tracking-wider">
+										有效长度 (cm)</th>
+									<th
+										class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-neutral uppercase tracking-wider">
+										有效宽度 (cm)</th>
+									<th
+										class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-neutral uppercase tracking-wider">
+										有效高度 (cm)</th>
+									<th
+										class="px-4 py-3 bg-gray-50 text-left text-xs font-medium text-neutral uppercase tracking-wider">
+										最大载重 (KG)</th>
+								</tr>
+							</thead>
+							<tbody id="trucks-list" class="bg-white divide-y divide-gray-200">
+								<!-- 货车尺寸将动态添加 -->
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+		</main>
+
+		<!-- 页脚 -->
+		<footer class="bg-dark text-gray-300 py-6">
+			<div class="container mx-auto px-4 text-center text-sm">
+				<p>© 2023 货车装载量计算器</p>
+			</div>
+		</footer>
+
+		<script>
+			// 维度类，用于表示三维尺寸
+			class Dimension {
+				constructor(length, width, height) {
+					// 验证输入是否为有效正数
+					if (isNaN(length) || isNaN(width) || isNaN(height)) {
+						throw new Error("尺寸必须为数字");
+					}
+					if (length <= 0 || width <= 0 || height <= 0) {
+						throw new Error("尺寸必须为正数");
+					}
+
+					this.length = parseFloat(length);
+					this.width = parseFloat(width);
+					this.height = parseFloat(height);
+				}
+
+				// 转换为字符串表示
+				toString() {
+					return `${this.length.toFixed(1)} × ${this.width.toFixed(1)} × ${this.height.toFixed(1)} cm`;
+				}
+
+				// 计算体积
+				getVolume() {
+					return this.length * this.width * this.height;
+				}
+
+				// 计算预留空间后的有效尺寸
+				getEffectiveDimensions(lengthReserve = 0, widthReserve = 0, heightReserve = 0) {
+					return new Dimension(
+						Math.max(0, this.length - lengthReserve),
+						Math.max(0, this.width - widthReserve),
+						Math.max(0, this.height - heightReserve)
+					);
+				}
+			}
+
+			// 货物类
+			class Cargo {
+				constructor(id, length, width, height, weight, quantity = 1) {
+					this.id = id;
+					this.dimension = new Dimension(length, width, height);
+					this.weight = parseFloat(weight);
+					this.quantity = parseInt(quantity);
+
+					if (isNaN(this.weight) || this.weight < 0) {
+						throw new Error("货物重量必须为非负数");
+					}
+					if (isNaN(this.quantity) || this.quantity < 1) {
+						throw new Error("货物数量必须为正整数");
+					}
+
+					// 根据ID分配不同颜色
+					const colors = [{
+							fill: 'rgba(59, 130, 246, 0.7)',
+							stroke: '#3B82F6'
+						}, // primary
+						{
+							fill: 'rgba(139, 92, 246, 0.7)',
+							stroke: '#8B5CF6'
+						}, // cargo2
+						{
+							fill: 'rgba(16, 185, 129, 0.7)',
+							stroke: '#10B981'
+						} // cargo3
+					];
+					this.color = colors[id % colors.length];
+				}
+
+				// 获取货物总重量
+				getTotalWeight() {
+					return this.weight * this.quantity;
+				}
+
+				// 获取货物总体积
+				getTotalVolume() {
+					return this.dimension.getVolume() * this.quantity;
+				}
+
+				// 生成货物的所有6种摆放方向
+				generateAllOrientations() {
+					const l = this.dimension.length;
+					const w = this.dimension.width;
+					const h = this.dimension.height;
+
+					return [
+						new Dimension(l, w, h),
+						new Dimension(l, h, w),
+						new Dimension(w, l, h),
+						new Dimension(w, h, l),
+						new Dimension(h, l, w),
+						new Dimension(h, w, l)
+					];
+				}
+			}
+
+			// 货车类
+			class Truck {
+				constructor(length, width, height, maxWeight, displayText = null) {
+					this.dimension = new Dimension(length, width, height);
+					// 计算预留空间后的有效尺寸（长和宽各减5cm，高减15cm）
+					this.effectiveDimension = this.dimension.getEffectiveDimensions(5, 5, 15);
+					this.maxWeight = this.parseMaxWeight(maxWeight);
+					this.displayText = displayText || `${this.dimension.toString()}, 最大载重: ${this.formatMaxWeight()}`;
+				}
+
+				// 解析最大载重（处理范围值和"左右"等描述）
+				parseMaxWeight(weightStr) {
+					// 处理无限重的情况
+					if (weightStr === '无限重' || weightStr === '-' || weightStr === '∞') {
+						return {
+							min: 0,
+							max: Infinity,
+							value: Infinity
+						};
+					}
+
+					// 处理范围值，如"31000-33000"，取最大值
+					if (typeof weightStr === 'string' && weightStr.includes('-')) {
+						const parts = weightStr.split('-').map(Number);
+						const max = Math.max(...parts);
+						return {
+							min: parts[0],
+							max: max,
+							value: max
+						};
+					}
+
+					// 处理"左右"等描述
+					if (typeof weightStr === 'string' && weightStr.includes('左右')) {
+						const value = parseFloat(weightStr);
+						return {
+							min: value * 0.9,
+							max: value * 1.1,
+							value: value
+						};
+					}
+
+					// 普通数值
+					const value = parseFloat(weightStr);
+					if (isNaN(value)) {
+						return {
+							min: 0,
+							max: Infinity,
+							value: Infinity
+						};
+					}
+					return {
+						min: value,
+						max: value,
+						value: value
+					};
+				}
+
+				// 格式化最大载重显示
+				formatMaxWeight() {
+					if (this.maxWeight.max === Infinity) {
+						return '无限重';
+					}
+					if (this.maxWeight.min !== this.maxWeight.max) {
+						return `${this.maxWeight.max.toLocaleString()} KG`;
+					}
+					return `${this.maxWeight.value.toLocaleString()} KG`;
+				}
+
+				// 获取货车有效容积
+				getEffectiveVolume() {
+					return this.effectiveDimension.getVolume();
+				}
+
+				// 检查是否超重
+				isOverWeight(totalWeight) {
+					// 无限重的货车不会超重
+					if (this.maxWeight.max === Infinity) {
+						return false;
+					}
+					return totalWeight > this.maxWeight.max;
+				}
+
+				// 检查是否可以承载该重量
+				canCarryWeight(totalWeight) {
+					// 无限重的货车可以承载任何重量
+					if (this.maxWeight.max === Infinity) {
+						return true;
+					}
+					return totalWeight <= this.maxWeight.max;
+				}
+			}
+
+			// 装载布局生成器类
+			class LoadingLayoutGenerator {
+				/**
+				 * 计算货物在货车内的布局
+				 * @param {Truck} truck - 货车
+				 * @param {Array} cargoOrientations - 货物及其最佳朝向
+				 * @returns {Object} 布局信息
+				 */
+				generateLayout(truck, cargoOrientations) {
+					// 货车有效尺寸
+					const truckLength = truck.effectiveDimension.length;
+					const truckWidth = truck.effectiveDimension.width;
+					const truckHeight = truck.effectiveDimension.height;
+
+					// 计算每种货物的摆放位置和数量分布
+					const cargoLayouts = [];
+					let currentLength = 0;
+					let currentWidth = 0;
+					let rowHeight = 0;
+
+					cargoOrientations.forEach((item, index) => {
+						const cargo = item.cargo;
+						const orientation = item.orientation;
+
+						// 计算沿各方向可放置的数量
+						const countLength = Math.floor((truckLength - currentLength) / orientation.length) || 1;
+						const countWidth = Math.floor(truckWidth / orientation.width) || 1;
+
+						// 实际可放置数量（不超过需求数量）
+						const maxPerLayer = countLength * countWidth;
+						const actualCount = Math.min(maxPerLayer, cargo.quantity);
+
+						// 记录货物布局
+						cargoLayouts.push({
+							id: cargo.id,
+							name: `货物 ${cargo.id + 1}`,
+							quantity: actualCount,
+							remaining: cargo.quantity - actualCount,
+							length: orientation.length,
+							width: orientation.width,
+							height: orientation.height,
+							x: currentLength,
+							y: 0,
+							z: 0,
+							color: cargo.color,
+							countLength,
+							countWidth
+						});
+
+						// 更新当前位置
+						rowHeight = Math.max(rowHeight, orientation.height);
+						currentLength += orientation.length * countLength;
+
+						// 如果长度方向已满，换行
+						if (currentLength >= truckLength - 1) {
+							currentLength = 0;
+							currentWidth += rowHeight;
+							rowHeight = 0;
+						}
+					});
+
+					return {
+						truck: {
+							length: truckLength,
+							width: truckWidth,
+							height: truckHeight
+						},
+						cargoes: cargoLayouts
+					};
+				}
+			}
+
+			// 装载三视图绘制工具类
+			class LoadingViewDrawer {
+				/**
+				 * 绘制货车装载主视图（从尾部看）
+				 * @param {SVGElement} svg - SVG元素
+				 * @param {Object} layout - 布局信息
+				 */
+				drawFrontLoadingView(svg, layout) {
+					this.clearSvg(svg);
+
+					const truck = layout.truck;
+					const cargoes = layout.cargoes;
+
+					// 计算缩放比例
+					const scaleX = 270 / truck.width; // 宽度方向缩放
+					const scaleY = 150 / truck.height; // 高度方向缩放
+					const offsetX = 15; // X方向偏移
+					const offsetY = 15; // Y方向偏移
+
+					// 绘制货车轮廓
+					this.drawTruckRect(svg, offsetX, offsetY, truck.width * scaleX, truck.height * scaleY);
+
+					// 绘制货车尺寸标注
+					this.drawDimension(svg,
+						offsetX, offsetY - 10,
+						offsetX + truck.width * scaleX, offsetY - 10,
+						`宽度: ${truck.width.toFixed(1)}cm`,
+						"horizontal");
+
+					this.drawDimension(svg,
+						offsetX + truck.width * scaleX + 10, offsetY,
+						offsetX + truck.width * scaleX + 10, offsetY + truck.height * scaleY,
+						`高度: ${truck.height.toFixed(1)}cm`,
+						"vertical");
+
+					// 绘制货物
+					let currentY = offsetY;
+
+					cargoes.forEach(cargo => {
+						// 计算货物在视图中的尺寸
+						const cargoWidth = cargo.width * scaleX;
+						const cargoHeight = cargo.height * scaleY;
+
+						// 计算每行可放置的货物数量
+						const perRow = Math.floor(truck.width / cargo.width);
+						const rows = Math.ceil(cargo.quantity / perRow);
+
+						// 绘制货物行
+						for (let r = 0; r < rows; r++) {
+							let currentX = offsetX;
+							const currentRowCount = Math.min(perRow, cargo.quantity - r * perRow);
+
+							for (let c = 0; c < currentRowCount; c++) {
+								// 绘制货物
+								const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+								rect.setAttribute("x", currentX);
+								rect.setAttribute("y", currentY);
+								rect.setAttribute("width", cargoWidth);
+								rect.setAttribute("height", cargoHeight);
+								rect.setAttribute("fill", cargo.color.fill);
+								rect.setAttribute("stroke", cargo.color.stroke);
+								rect.setAttribute("class", "cargo-rect");
+								svg.appendChild(rect);
+
+								// 添加货物标签
+								const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+								text.setAttribute("x", currentX + cargoWidth / 2);
+								text.setAttribute("y", currentY + cargoHeight / 2 + 4);
+								text.setAttribute("class", "cargo-label");
+								text.textContent = cargo.id + 1;
+								svg.appendChild(text);
+
+								currentX += cargoWidth;
+							}
+
+							currentY += cargoHeight;
+							// 如果超出货车高度，停止绘制
+							if (currentY + cargoHeight > offsetY + truck.height * scaleY) break;
+						}
+					});
+
+					// 添加视图名称
+					this.addViewLabel(svg, 150, 170, "主视图（从货车尾部看）");
+				}
+
+				/**
+				 * 绘制货车装载俯视图（从顶部看）
+				 * @param {SVGElement} svg - SVG元素
+				 * @param {Object} layout - 布局信息
+				 */
+				drawTopLoadingView(svg, layout) {
+					this.clearSvg(svg);
+
+					const truck = layout.truck;
+					const cargoes = layout.cargoes;
+
+					// 计算缩放比例
+					const scaleX = 270 / truck.length; // 长度方向缩放
+					const scaleY = 150 / truck.width; // 宽度方向缩放
+					const offsetX = 15; // X方向偏移
+					const offsetY = 15; // Y方向偏移
+
+					// 绘制货车轮廓
+					this.drawTruckRect(svg, offsetX, offsetY, truck.length * scaleX, truck.width * scaleY);
+
+					// 绘制货车尺寸标注
+					this.drawDimension(svg,
+						offsetX, offsetY - 10,
+						offsetX + truck.length * scaleX, offsetY - 10,
+						`长度: ${truck.length.toFixed(1)}cm`,
+						"horizontal");
+
+					this.drawDimension(svg,
+						offsetX + truck.length * scaleX + 10, offsetY,
+						offsetX + truck.length * scaleX + 10, offsetY + truck.width * scaleY,
+						`宽度: ${truck.width.toFixed(1)}cm`,
+						"vertical");
+
+					// 绘制货物
+					let currentX = offsetX;
+					let currentY = offsetY;
+					let rowWidth = 0;
+
+					cargoes.forEach(cargo => {
+						// 计算货物在视图中的尺寸
+						const cargoLength = cargo.length * scaleX;
+						const cargoWidth = cargo.width * scaleY;
+
+						// 计算每行可放置的货物数量
+						const perRow = Math.floor((truck.length - (currentX - offsetX)) / cargo.length);
+						const rows = Math.ceil(cargo.quantity / perRow);
+
+						// 绘制货物行
+						for (let r = 0; r < rows; r++) {
+							let rowX = currentX;
+							const currentRowCount = Math.min(perRow, cargo.quantity - r * perRow);
+
+							for (let c = 0; c < currentRowCount; c++) {
+								// 绘制货物
+								const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+								rect.setAttribute("x", rowX);
+								rect.setAttribute("y", currentY);
+								rect.setAttribute("width", cargoLength);
+								rect.setAttribute("height", cargoWidth);
+								rect.setAttribute("fill", cargo.color.fill);
+								rect.setAttribute("stroke", cargo.color.stroke);
+								rect.setAttribute("class", "cargo-rect");
+								svg.appendChild(rect);
+
+								// 添加货物标签
+								const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+								text.setAttribute("x", rowX + cargoLength / 2);
+								text.setAttribute("y", currentY + cargoWidth / 2 + 4);
+								text.setAttribute("class", "cargo-label");
+								text.textContent = cargo.id + 1;
+								svg.appendChild(text);
+
+								rowX += cargoLength;
+							}
+
+							currentY += cargoWidth;
+							rowWidth = Math.max(rowWidth, rowX - offsetX);
+
+							// 如果宽度方向已满，换行
+							if (currentY + cargoWidth > offsetY + truck.width * scaleY) {
+								currentY = offsetY;
+								currentX = offsetX + rowWidth;
+								rowWidth = 0;
+							}
+
+							// 如果超出货车长度，停止绘制
+							if (currentX + cargoLength > offsetX + truck.length * scaleX) break;
+						}
+					});
+
+					// 添加视图名称
+					this.addViewLabel(svg, 150, 170, "俯视图（从货车顶部看）");
+				}
+
+				/**
+				 * 绘制货车装载侧视图（从侧面看）
+				 * @param {SVGElement} svg - SVG元素
+				 * @param {Object} layout - 布局信息
+				 */
+				drawSideLoadingView(svg, layout) {
+					this.clearSvg(svg);
+
+					const truck = layout.truck;
+					const cargoes = layout.cargoes;
+
+					// 计算缩放比例
+					const scaleX = 270 / truck.length; // 长度方向缩放
+					const scaleY = 150 / truck.height; // 高度方向缩放
+					const offsetX = 15; // X方向偏移
+					const offsetY = 15; // Y方向偏移
+
+					// 绘制货车轮廓
+					this.drawTruckRect(svg, offsetX, offsetY, truck.length * scaleX, truck.height * scaleY);
+
+					// 绘制货车尺寸标注
+					this.drawDimension(svg,
+						offsetX, offsetY - 10,
+						offsetX + truck.length * scaleX, offsetY - 10,
+						`长度: ${truck.length.toFixed(1)}cm`,
+						"horizontal");
+
+					this.drawDimension(svg,
+						offsetX + truck.length * scaleX + 10, offsetY,
+						offsetX + truck.length * scaleX + 10, offsetY + truck.height * scaleY,
+						`高度: ${truck.height.toFixed(1)}cm`,
+						"vertical");
+
+					// 绘制货物
+					let currentX = offsetX;
+					let currentY = offsetY;
+					let rowHeight = 0;
+
+					cargoes.forEach(cargo => {
+						// 计算货物在视图中的尺寸
+						const cargoLength = cargo.length * scaleX;
+						const cargoHeight = cargo.height * scaleY;
+
+						// 计算每行可放置的货物数量
+						const perRow = Math.floor((truck.length - (currentX - offsetX)) / cargo.length);
+						const rows = Math.ceil(cargo.quantity / perRow);
+
+						// 绘制货物行
+						for (let r = 0; r < rows; r++) {
+							let rowX = currentX;
+							const currentRowCount = Math.min(perRow, cargo.quantity - r * perRow);
+
+							for (let c = 0; c < currentRowCount; c++) {
+								// 绘制货物
+								const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+								rect.setAttribute("x", rowX);
+								rect.setAttribute("y", currentY);
+								rect.setAttribute("width", cargoLength);
+								rect.setAttribute("height", cargoHeight);
+								rect.setAttribute("fill", cargo.color.fill);
+								rect.setAttribute("stroke", cargo.color.stroke);
+								rect.setAttribute("class", "cargo-rect");
+								svg.appendChild(rect);
+
+								// 添加货物标签
+								const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+								text.setAttribute("x", rowX + cargoLength / 2);
+								text.setAttribute("y", currentY + cargoHeight / 2 + 4);
+								text.setAttribute("class", "cargo-label");
+								text.textContent = cargo.id + 1;
+								svg.appendChild(text);
+
+								rowX += cargoLength;
+							}
+
+							currentY += cargoHeight;
+							rowHeight = Math.max(rowHeight, rowX - offsetX);
+
+							// 如果高度方向已满，换行
+							if (currentY + cargoHeight > offsetY + truck.height * scaleY) {
+								currentY = offsetY;
+								currentX = offsetX + rowHeight;
+								rowHeight = 0;
+							}
+
+							// 如果超出货车长度，停止绘制
+							if (currentX + cargoLength > offsetX + truck.length * scaleX) break;
+						}
+					});
+
+					// 添加视图名称
+					this.addViewLabel(svg, 150, 170, "侧视图（从货车侧面看）");
+				}
+
+				/**
+				 * 绘制货车矩形
+				 * @param {SVGElement} svg - SVG元素
+				 * @param {number} x - X坐标
+				 * @param {number} y - Y坐标
+				 * @param {number} width - 宽度
+				 * @param {number} height - 高度
+				 */
+				drawTruckRect(svg, x, y, width, height) {
+					const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+					rect.setAttribute("x", x);
+					rect.setAttribute("y", y);
+					rect.setAttribute("width", width);
+					rect.setAttribute("height", height);
+					rect.setAttribute("class", "truck-rect");
+					svg.appendChild(rect);
+				}
+
+				/**
+				 * 绘制尺寸标注
+				 * @param {SVGElement} svg - SVG元素
+				 * @param {number} x1 - 起点X
+				 * @param {number} y1 - 起点Y
+				 * @param {number} x2 - 终点X
+				 * @param {number} y2 - 终点Y
+				 * @param {string} label - 标注文本
+				 * @param {string} orientation - 方向（horizontal/vertical）
+				 */
+				drawDimension(svg, x1, y1, x2, y2, label, orientation) {
+					// 主尺寸线
+					const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+					line.setAttribute("x1", x1);
+					line.setAttribute("y1", y1);
+					line.setAttribute("x2", x2);
+					line.setAttribute("y2", y2);
+					line.setAttribute("class", "dimension-line");
+					svg.appendChild(line);
+
+					// 延伸线
+					const ext1 = document.createElementNS("http://www.w3.org/2000/svg", "line");
+					const ext2 = document.createElementNS("http://www.w3.org/2000/svg", "line");
+
+					if (orientation === "horizontal") {
+						ext1.setAttribute("x1", x1);
+						ext1.setAttribute("y1", y1);
+						ext1.setAttribute("x2", x1);
+						ext1.setAttribute("y2", y1 + 10);
+
+						ext2.setAttribute("x1", x2);
+						ext2.setAttribute("y1", y2);
+						ext2.setAttribute("x2", x2);
+						ext2.setAttribute("y2", y2 + 10);
+					} else {
+						ext1.setAttribute("x1", x1);
+						ext1.setAttribute("y1", y1);
+						ext1.setAttribute("x2", x1 - 10);
+						ext1.setAttribute("y2", y1);
+
+						ext2.setAttribute("x1", x2);
+						ext2.setAttribute("y1", y2);
+						ext2.setAttribute("x2", x2 - 10);
+						ext2.setAttribute("y2", y2);
+					}
+
+					ext1.setAttribute("class", "dimension-extension");
+					ext2.setAttribute("class", "dimension-extension");
+					svg.appendChild(ext1);
+					svg.appendChild(ext2);
+
+					// 箭头
+					this.drawArrow(svg, x1, y1, orientation === "horizontal" ? "left" : "top");
+					this.drawArrow(svg, x2, y2, orientation === "horizontal" ? "right" : "bottom");
+
+					// 标注文本
+					const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+					text.setAttribute("x", (x1 + x2) / 2);
+					text.setAttribute("y", orientation === "horizontal" ? y1 - 5 : y2 + 15);
+					text.setAttribute("class", "dimension-text");
+					text.textContent = label;
+					svg.appendChild(text);
+				}
+
+				/**
+				 * 绘制箭头
+				 * @param {SVGElement} svg - SVG元素
+				 * @param {number} x - 位置X
+				 * @param {number} y - 位置Y
+				 * @param {string} direction - 方向
+				 */
+				drawArrow(svg, x, y, direction) {
+					const arrow = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+					let points = "";
+
+					switch (direction) {
+						case "left":
+							points = `${x},${y} ${x + 5},${y - 3} ${x + 5},${y + 3}`;
+							break;
+						case "right":
+							points = `${x},${y} ${x - 5},${y - 3} ${x - 5},${y + 3}`;
+							break;
+						case "top":
+							points = `${x},${y} ${x - 3},${y + 5} ${x + 3},${y + 5}`;
+							break;
+						case "bottom":
+							points = `${x},${y} ${x - 3},${y - 5} ${x + 3},${y - 5}`;
+							break;
+					}
+
+					arrow.setAttribute("points", points);
+					arrow.setAttribute("class", "dimension-arrow");
+					svg.appendChild(arrow);
+				}
+
+				/**
+				 * 添加视图标签
+				 * @param {SVGElement} svg - SVG元素
+				 * @param {number} x - X坐标
+				 * @param {number} y - Y坐标
+				 * @param {string} text - 标签文本
+				 */
+				addViewLabel(svg, x, y, text) {
+					const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+					label.setAttribute("x", x);
+					label.setAttribute("y", y);
+					label.setAttribute("class", "view-label");
+					label.textContent = text;
+					svg.appendChild(label);
+				}
+
+				/**
+				 * 清空SVG内容
+				 * @param {SVGElement} svg - SVG元素
+				 */
+				clearSvg(svg) {
+					while (svg.firstChild) {
+						svg.removeChild(svg.firstChild);
+					}
+				}
+			}
+
+			// 装载量计算器类
+			class LoadingCalculator {
+				constructor(trucks) {
+					this.trucks = trucks; // 货车列表
+				}
+
+				// 计算单种货物在特定货车中最多可装载数量
+				calculateSingleCargoLoad(truck, cargo) {
+					const orientations = cargo.generateAllOrientations();
+					let maxCount = 0;
+					let bestOrientation = null;
+
+					orientations.forEach(orientation => {
+						const countLength = Math.floor(truck.effectiveDimension.length / orientation.length);
+						const countWidth = Math.floor(truck.effectiveDimension.width / orientation.width);
+						const countHeight = Math.floor(truck.effectiveDimension.height / orientation.height);
+
+						const count = countLength * countWidth * countHeight;
+						if (count > maxCount) {
+							maxCount = count;
+							bestOrientation = orientation;
+						}
+					});
+
+					return {
+						count: maxCount,
+						orientation: bestOrientation
+					};
+				}
+
+				// 检查货车是否能装下所有货物（考虑体积、尺寸和重量）
+				canLoadAllCargoes(truck, cargoes) {
+					// 1. 总重量检查（无限重货车跳过此检查）
+					const totalCargoWeight = cargoes.reduce((sum, cargo) => sum + cargo.getTotalWeight(), 0);
+					if (truck.maxWeight.max !== Infinity && truck.isOverWeight(totalCargoWeight)) {
+						return {
+							canLoad: false,
+							reason: `超重`
+						};
+					}
+
+					// 2. 总体积检查（货车有效容积应大于货物总体积，留出10%余量）
+					const totalCargoVolume = cargoes.reduce((sum, cargo) => sum + cargo.getTotalVolume(), 0);
+					if (totalCargoVolume > truck.getEffectiveVolume() * 0.9) {
+						return {
+							canLoad: false,
+							reason: `体积过大`
+						};
+					}
+
+					// 3. 检查每种货物是否至少能装下一个（考虑所有摆放方向）
+					for (const cargo of cargoes) {
+						let canFitOne = false;
+						const orientations = cargo.generateAllOrientations();
+
+						for (const orientation of orientations) {
+							if (orientation.length <= truck.effectiveDimension.length &&
+								orientation.width <= truck.effectiveDimension.width &&
+								orientation.height <= truck.effectiveDimension.height) {
+								canFitOne = true;
+								break;
+							}
+						}
+
+						if (!canFitOne) {
+							return {
+								canLoad: false,
+								reason: `货物 ${cargo.id + 1} 尺寸过大`
+							};
+						}
+					}
+
+					// 4. 检查每种货物数量是否满足
+					for (const cargo of cargoes) {
+						const {
+							count
+						} = this.calculateSingleCargoLoad(truck, cargo);
+						if (count < cargo.quantity) {
+							return {
+								canLoad: false,
+								reason: `货物 ${cargo.id + 1} 数量过多`
+							};
+						}
+					}
+
+					return {
+						canLoad: true
+					};
+				}
+
+				// 找到最合适的货车
+				findBestTruck(cargoes) {
+					// 计算货物总重量
+					const totalCargoWeight = cargoes.reduce((sum, cargo) => sum + cargo.getTotalWeight(), 0);
+
+					// 过滤出能装下所有货物的货车
+					const suitableTrucks = [];
+					this.trucks.forEach(truck => {
+						const result = this.canLoadAllCargoes(truck, cargoes);
+						if (result.canLoad) {
+							suitableTrucks.push({
+								truck: truck,
+								totalWeight: totalCargoWeight
+							});
+						}
+					});
+
+					if (suitableTrucks.length === 0) {
+						return {
+							best: null,
+							others: [],
+							totalWeight: totalCargoWeight
+						};
+					}
+
+					// 按有效容积从小到大排序，找到容积最小的货车（最合适的）
+					suitableTrucks.sort((a, b) => a.truck.getEffectiveVolume() - b.truck.getEffectiveVolume());
+
+					// 为最佳匹配货车找到最佳货物摆放方向
+					const bestTruckInfo = suitableTrucks[0];
+					const bestOrientationForCargoes = this.findBestOrientationForCargoes(bestTruckInfo.truck, cargoes);
+
+					return {
+						best: {
+							truck: bestTruckInfo.truck,
+							totalWeight: bestTruckInfo.totalWeight,
+							orientations: bestOrientationForCargoes
+						},
+						others: suitableTrucks.slice(1).map(item => ({
+							truck: item.truck,
+							totalWeight: item.totalWeight
+						})),
+						totalWeight: totalCargoWeight
+					};
+				}
+
+				// 为每种货物找到最佳摆放方向
+				findBestOrientationForCargoes(truck, cargoes) {
+					const orientations = [];
+
+					cargoes.forEach(cargo => {
+						const result = this.calculateSingleCargoLoad(truck, cargo);
+						orientations.push({
+							cargo: cargo,
+							orientation: result.orientation
+						});
+					});
+
+					return orientations;
+				}
+			}
+
+			// 预设货车尺寸和载重列表（转换为厘米，13.7米特殊处理为1370厘米）
+			const truckDimensions = [{
+					l: 250,
+					w: 160,
+					h: 110,
+					maxWeight: 1000
+				},
+				{
+					l: 360,
+					w: 170,
+					h: 120,
+					maxWeight: 1000,
+					display: "360 × 160-180 × 120 cm, 最大载重: 1000 KG"
+				},
+				{
+					l: 380,
+					w: 170,
+					h: 170,
+					maxWeight: 1000
+				},
+				{
+					l: 420,
+					w: 190,
+					h: 190,
+					maxWeight: 2000
+				},
+				{
+					l: 420,
+					w: 210,
+					h: 200,
+					maxWeight: 2000
+				},
+				{
+					l: 420,
+					w: 230,
+					h: 230,
+					maxWeight: 2000
+				},
+				{
+					l: 420,
+					w: 245,
+					h: 240,
+					maxWeight: 2000
+				},
+				{
+					l: 520,
+					w: 230,
+					h: 230,
+					maxWeight: 5000
+				},
+				{
+					l: 620,
+					w: 230,
+					h: 230,
+					maxWeight: 5000
+				},
+				{
+					l: 680,
+					w: 240,
+					h: 230,
+					maxWeight: "8000左右",
+					display: "680 × 240 × 230 cm, 最大载重: 8000左右 KG"
+				},
+				{
+					l: 770,
+					w: 242.5,
+					h: 250,
+					maxWeight: "8000左右",
+					display: "770 × 240-245 × 250 cm, 最大载重: 8000左右 KG"
+				},
+				{
+					l: 820,
+					w: 245,
+					h: 250,
+					maxWeight: 8000
+				},
+				{
+					l: 960,
+					w: 245,
+					h: 262.5,
+					maxWeight: 8000,
+					display: "960 × 245 × 260-265 cm, 最大载重: 8000 KG"
+				},
+				{
+					l: 1250,
+					w: 235,
+					h: 255,
+					maxWeight: 22000,
+					display: "1250 × 235 × 250-260 cm, 最大载重: 22000 KG"
+				},
+				{
+					l: 1300,
+					w: 240,
+					h: 250,
+					maxWeight: "31000-33000",
+					display: "1300 × 240 × 250 cm, 最大载重: 31000-33000 KG"
+				},
+				{
+					l: 1370,
+					w: 300,
+					h: 280,
+					maxWeight: 31000,
+					display: "13.7米 × 300 × 280 cm, 最大载重: 31000 KG"
+				},
+				{
+					l: 1500,
+					w: 280,
+					h: 300,
+					maxWeight: "无限重",
+					display: "1500 × 260-300 × 300 cm, 最大载重: 无限重"
+				},
+				{
+					l: 1600,
+					w: 270,
+					h: 270,
+					maxWeight: "无限重",
+					display: "1600 × 270 × 270 cm, 最大载重: 无限重"
+				},
+				{
+					l: 1700,
+					w: 270,
+					h: 270,
+					maxWeight: "无限重",
+					display: "1700 × 270 × 270 cm, 最大载重: 无限重"
+				}
+			];
+
+			// 创建货车实例列表
+			const trucks = truckDimensions.map(truck =>
+				new Truck(truck.l, truck.w, truck.h, truck.maxWeight, truck.display)
+			);
+
+			// DOM元素引用
+			const cargoItemsContainer = document.getElementById('cargo-items-container');
+			const addCargoBtn = document.getElementById('add-cargo-btn');
+			const calculateBtn = document.getElementById('calculate-btn');
+			const resetBtn = document.getElementById('reset-btn');
+			const resultContainer = document.getElementById('result-container');
+			const bestTruckDesc = document.getElementById('best-truck-desc');
+			const bestTruckWeight = document.getElementById('best-truck-weight');
+			const bestTruckSpace = document.getElementById('best-truck-space');
+			const placementList = document.getElementById('placement-list');
+			const otherTrucksList = document.getElementById('other-trucks-list');
+			const errorMessage = document.getElementById('error-message');
+			const errorText = document.getElementById('error-text');
+			const trucksList = document.getElementById('trucks-list');
+			const commonCargoBtns = document.querySelectorAll('.common-cargo-btn');
+
+			// 初始化货车列表显示
+			function initTrucksList() {
+				trucksList.innerHTML = '';
+				trucks.forEach(truck => {
+					const row = document.createElement('tr');
+					row.innerHTML = `
+                    <td class="px-4 py-3 whitespace-nowrap">${truck.dimension.length.toFixed(1)}</td>
+                    <td class="px-4 py-3 whitespace-nowrap">${truck.dimension.width.toFixed(1)}</td>
+                    <td class="px-4 py-3 whitespace-nowrap">${truck.dimension.height.toFixed(1)}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-green-600">${truck.effectiveDimension.length.toFixed(1)}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-green-600">${truck.effectiveDimension.width.toFixed(1)}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-green-600">${truck.effectiveDimension.height.toFixed(1)}</td>
+                    <td class="px-4 py-3 whitespace-nowrap">${truck.formatMaxWeight()}</td>
+                `;
+					trucksList.appendChild(row);
+				});
+			}
+
+			// 添加货物条目
+			function addCargoItem(length = '', width = '', height = '', weight = '', quantity = 1) {
+				const cargoItems = document.querySelectorAll('.cargo-item');
+				const newId = cargoItems.length;
+
+				const cargoItem = document.createElement('div');
+				cargoItem.className = 'cargo-item grid grid-cols-12 gap-4 mb-4 pb-4 border-b border-gray-100 fade-in';
+				cargoItem.innerHTML = `
+                <div class="col-span-12 md:col-span-2">
+                    <label class="block text-sm font-medium text-neutral mb-1">货物长度 (cm)</label>
+                    <div class="relative">
+                        <input type="number" class="cargo-length w-full px-3 py-2 border border-gray-300 rounded-lg input-focus input-lg-number"
+                            placeholder="长度" min="0" step="0.1" value="${length}">
+                    </div>
+                </div>
+                <div class="col-span-12 md:col-span-2">
+                    <label class="block text-sm font-medium text-neutral mb-1">货物宽度 (cm)</label>
+                    <div class="relative">
+                        <input type="number" class="cargo-width w-full px-3 py-2 border border-gray-300 rounded-lg input-focus input-lg-number"
+                            placeholder="宽度" min="0" step="0.1" value="${width}">
+                    </div>
+                </div>
+                <div class="col-span-12 md:col-span-2">
+                    <label class="block text-sm font-medium text-neutral mb-1">货物高度 (cm)</label>
+                    <div class="relative">
+                        <input type="number" class="cargo-height w-full px-3 py-2 border border-gray-300 rounded-lg input-focus input-lg-number"
+                            placeholder="高度" min="0" step="0.1" value="${height}">
+                    </div>
+                </div>
+                <div class="col-span-12 md:col-span-2">
+                    <label class="block text-sm font-medium text-neutral mb-1">单重 (KG)</label>
+                    <div class="relative">
+                        <input type="number" class="cargo-weight w-full px-3 py-2 border border-gray-300 rounded-lg input-focus input-lg-number"
+                            placeholder="重量" min="0" step="0.1" value="${weight}">
+                    </div>
+                </div>
+                <div class="col-span-12 md:col-span-2">
+                    <label class="block text-sm font-medium text-neutral mb-1">数量</label>
+                    <div class="relative">
+                        <input type="number" class="cargo-quantity w-full px-3 py-2 border border-gray-300 rounded-lg input-focus input-lg-number"
+                            placeholder="数量" min="1" value="${quantity}">
+                    </div>
+                </div>
+                <div class="col-span-12 md:col-span-2 flex items-end">
+                    <button type="button" class="remove-cargo-btn text-red-500 hover:text-red-700 p-2 opacity-50 hover:opacity-100">
+                        <i class="fa fa-trash"></i>
+                    </button>
+                </div>
+            `;
+
+				cargoItemsContainer.appendChild(cargoItem);
+
+				// 为删除按钮添加事件
+				const removeBtn = cargoItem.querySelector('.remove-cargo-btn');
+				removeBtn.addEventListener('click', () => {
+					cargoItem.classList.add('opacity-0', 'transition-opacity', 'duration-300');
+					setTimeout(() => {
+						cargoItem.remove();
+						// 确保至少保留一个货物条目
+						if (document.querySelectorAll('.cargo-item').length === 0) {
+							addCargoItem();
+						}
+					}, 300);
+				});
+
+				// 滚动到新添加的货物条目
+				cargoItem.scrollIntoView({
+					behavior: 'smooth',
+					block: 'nearest'
+				});
+			}
+
+			// 收集所有货物信息
+			function collectCargoes() {
+				const cargoItems = document.querySelectorAll('.cargo-item');
+				const cargoes = [];
+
+				if (cargoItems.length === 0) {
+					throw new Error("请添加至少一种货物");
+				}
+
+				for (let i = 0; i < cargoItems.length; i++) {
+					const item = cargoItems[i];
+					const length = parseFloat(item.querySelector('.cargo-length').value);
+					const width = parseFloat(item.querySelector('.cargo-width').value);
+					const height = parseFloat(item.querySelector('.cargo-height').value);
+					const weight = parseFloat(item.querySelector('.cargo-weight').value);
+					const quantity = parseInt(item.querySelector('.cargo-quantity').value);
+
+					// 验证输入
+					if (isNaN(length) || isNaN(width) || isNaN(height) || length <= 0 || width <= 0 || height <= 0) {
+						throw new Error(`请填写货物 ${i + 1} 的有效尺寸（正数）`);
+					}
+
+					if (isNaN(weight) || weight < 0) {
+						throw new Error(`请填写货物 ${i + 1} 的有效重量（非负数）`);
+					}
+
+					if (isNaN(quantity) || quantity < 1) {
+						throw new Error(`请填写货物 ${i + 1} 的有效数量（至少1个）`);
+					}
+
+					cargoes.push(new Cargo(i, length, width, height, weight, quantity));
+				}
+
+				return cargoes;
+			}
+
+			// 显示计算结果
+			function displayResults(best, others, totalWeight) {
+				errorMessage.classList.add('hidden');
+				resultContainer.classList.remove('hidden');
+
+				// 清空视图和列表
+				placementList.innerHTML = '';
+
+				if (!best) {
+					// 没有找到合适的货车
+					document.getElementById('best-truck').innerHTML = `
+                    <h4 class="text-sm font-medium text-red-500 mb-2">未找到合适车型</h4>
+                    <p class="font-medium">没有找到能够装下所有货物的货车，请检查货物信息或尝试组合运输。</p>
+                    <p class="text-sm text-neutral mt-1">货物总重量: ${totalWeight.toLocaleString()} KG</p>
+                `;
+					document.getElementById('other-trucks').classList.add('hidden');
+					return;
+				}
+
+				// 显示最佳匹配车型
+				bestTruckDesc.textContent = best.truck.displayText.split(', 最大载重')[0];
+				bestTruckWeight.textContent =
+					`货物总重量: ${best.totalWeight.toLocaleString()} KG / 货车最大载重: ${best.truck.formatMaxWeight()}`;
+				bestTruckSpace.textContent = `有效装载空间: ${best.truck.effectiveDimension.toString()}`;
+
+				// 显示货物摆放详情
+				// best.orientations.forEach((item, index) => {
+				// 	const cargo = item.cargo;
+				// 	const orientation = item.orientation;
+
+				// 	const li = document.createElement('li');
+				// 	li.className = 'p-2 bg-gray-50 rounded border border-gray-100';
+				// 	li.innerHTML = `
+				//                 <div class="font-medium text-primary">货物 ${index + 1}</div>
+				//                 <div class="text-xs text-neutral mt-1">尺寸: ${orientation.toString()}</div>
+				//                 <div class="text-xs text-neutral mt-1">数量: ${cargo.quantity} 个</div>
+				//                 <div class="text-xs text-neutral mt-1">摆放方向: 长度沿货车长度方向，宽度沿货车宽度方向</div>
+				//             `;
+				// 	placementList.appendChild(li);
+				// });
+
+				// 显示其他可用车型
+				otherTrucksList.innerHTML = '';
+				if (others.length > 0) {
+					others.forEach(item => {
+						const li = document.createElement('li');
+						li.className = 'p-2 bg-gray-50 rounded border border-gray-100';
+						li.innerHTML = `
+                        <div>${item.truck.displayText.split(', 最大载重')[0]}</div>
+                        <div class="text-xs text-neutral">有效空间: ${item.truck.effectiveDimension.toString()}</div>
+                        <div class="text-xs text-neutral">最大载重: ${item.truck.formatMaxWeight()}</div>
+                    `;
+						otherTrucksList.appendChild(li);
+					});
+					document.getElementById('other-trucks').classList.remove('hidden');
+				} else {
+					document.getElementById('other-trucks').classList.add('hidden');
+				}
+			}
+
+			// 事件监听：添加货物
+			addCargoBtn.addEventListener('click', () => {
+				addCargoItem();
+			});
+
+			// 事件监听：常用货物快捷添加
+			commonCargoBtns.forEach(btn => {
+				btn.addEventListener('click', () => {
+					const [l, w, h, weight] = btn.dataset.dimensions.split(',').map(Number);
+					addCargoItem(l, w, h, weight, 1);
+				});
+			});
+
+			// 事件监听：计算按钮
+			calculateBtn.addEventListener('click', () => {
+				try {
+					// 收集货物信息
+					const cargoes = collectCargoes();
+
+					// 计算最合适的货车
+					const calculator = new LoadingCalculator(trucks);
+					const result = calculator.findBestTruck(cargoes);
+
+					// 显示结果
+					displayResults(result.best, result.others, result.totalWeight);
+
+					// 滚动到结果区域
+					resultContainer.scrollIntoView({
+						behavior: 'smooth',
+						block: 'start'
+					});
+
+				} catch (error) {
+					// 显示错误信息
+					errorText.textContent = error.message;
+					errorMessage.classList.remove('hidden');
+					resultContainer.classList.add('hidden');
+					errorMessage.scrollIntoView({
+						behavior: 'smooth',
+						block: 'start'
+					});
+				}
+			});
+
+			// 事件监听：重置按钮
+			resetBtn.addEventListener('click', () => {
+				// 清空所有货物条目，只保留一个
+				const cargoItems = document.querySelectorAll('.cargo-item');
+				cargoItems.forEach((item, index) => {
+					if (index > 0) item.remove();
+				});
+
+				// 清空第一个货物条目的输入
+				const firstItem = document.querySelector('.cargo-item');
+				firstItem.querySelector('.cargo-length').value = '';
+				firstItem.querySelector('.cargo-width').value = '';
+				firstItem.querySelector('.cargo-height').value = '';
+				firstItem.querySelector('.cargo-weight').value = '';
+				firstItem.querySelector('.cargo-quantity').value = '1';
+
+				// 隐藏结果和错误信息
+				resultContainer.classList.add('hidden');
+				errorMessage.classList.add('hidden');
+
+				// 聚焦到第一个输入框
+				firstItem.querySelector('.cargo-length').focus();
+			});
+
+			// 初始化页面
+			document.addEventListener('DOMContentLoaded', () => {
+				// 初始化货车列表
+				initTrucksList();
+
+				// 为初始货物条目的删除按钮添加事件
+				const removeBtn = document.querySelector('.remove-cargo-btn');
+				removeBtn.addEventListener('click', () => {
+					const cargoItem = document.querySelector('.cargo-item');
+					cargoItem.classList.add('opacity-0', 'transition-opacity', 'duration-300');
+					setTimeout(() => {
+						cargoItem.remove();
+						addCargoItem();
+					}, 300);
+				});
+			});
+		</script>
+	</body>
+</html>
